@@ -10,7 +10,7 @@ Hover:
 
 ---
 If:
-  PathMatch: sem7/opencl-sort/kernels/.*
+  PathMatch: sem7/opencl-(sort|matrix)/kernels/.*
 CompileFlags:
   Remove: [-std=*, -x]
   Add: [-x, cl, -cl-std=CL1.2]
