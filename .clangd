@@ -7,3 +7,10 @@ Diagnostics:
 
 Hover:
   ShowAKA: true
+
+---
+If:
+  PathMatch: sem7/opencl-sort/kernels/.*
+CompileFlags:
+  Remove: [-std=*, -x]
+  Add: [-x, cl, -cl-std=CL1.2]
