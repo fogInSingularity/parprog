@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iterator>
 #include <limits>
+#include <sstream>
 #include <stdexcept>
 #include <string_view>
 #include <utility>
@@ -16,7 +17,6 @@ namespace clmatrix {
 namespace {
 
 constexpr std::size_t group_columns = 8;
-constexpr std::size_t vector_width = 4;
 
 using Context = Object<cl_context, clReleaseContext>;
 using Queue = Object<cl_command_queue, clReleaseCommandQueue>;
@@ -145,8 +145,16 @@ Multiplier::Multiplier(bool use_cpu)
     static_assert(sizeof(float) == 4 && std::numeric_limits<float>::is_iec559);
     constexpr cl_uint nvidia = 0x10de;
     if (device_value<cl_uint>(device_, CL_DEVICE_VENDOR_ID) == nvidia) {
-        large_ = {16, 8, 2, 32, true, {}};
+        large_ = {16, 8, 8, 32, {}};
     }
+}
+
+std::string Multiplier::KernelVariant::build_options() const {
+    std::ostringstream options;
+    options << "-cl-std=CL1.2 -DGROUP_COLUMNS=" << group_columns << " -DGROUP_ROWS=" << group_rows
+            << " -DROWS_PER_ITEM=" << rows_per_item << " -DCOLUMNS_PER_ITEM=" << columns_per_item
+            << " -DTILE_DEPTH=" << tile_depth;
+    return std::move(options).str();
 }
 
 Multiplier::KernelVariant& Multiplier::variant_for(std::size_t n) {
@@ -179,16 +187,7 @@ void Multiplier::prepare(std::size_t n) {
 
     auto& variant = variant_for(n);
     if (!variant.kernel) {
-        auto options = "-cl-std=CL1.2 -DGROUP_COLUMNS=" + std::to_string(group_columns) +
-                       " -DGROUP_ROWS=" + std::to_string(variant.group_rows) +
-                       " -DVECTOR_WIDTH=" + std::to_string(vector_width) +
-                       " -DROWS_PER_ITEM=" + std::to_string(variant.rows_per_item) +
-                       " -DVECTORS_PER_ITEM=" + std::to_string(variant.vectors_per_item) +
-                       " -DTILE_DEPTH=" + std::to_string(variant.tile_depth);
-        if (variant.transpose_a) {
-            options += " -DTRANSPOSE_A";
-        }
-        variant.kernel = make_kernel(context_.get(), device_, options);
+        variant.kernel = make_kernel(context_.get(), device_, variant.build_options());
     }
     const auto kernel = variant.kernel.get();
     n_ = 0;
@@ -214,7 +213,7 @@ Timing Multiplier::run(const matmul::Matrix& a, const matmul::Matrix& b, matmul:
     }
     const auto bytes = n_ * n_ * sizeof(float);
     const auto& variant = variant_for(n_);
-    const auto tile_columns = group_columns * variant.vectors_per_item * vector_width;
+    const auto tile_columns = group_columns * variant.columns_per_item;
     const auto tile_rows = variant.group_rows * variant.rows_per_item;
     const std::array local{group_columns, variant.group_rows};
     const std::array global{

@@ -36,10 +36,11 @@ private:
     struct KernelVariant {
         std::size_t group_rows;
         std::size_t rows_per_item;
-        std::size_t vectors_per_item;
+        std::size_t columns_per_item;
         std::size_t tile_depth;
-        bool transpose_a;
         Object<cl_kernel, clReleaseKernel> kernel;
+
+        std::string build_options() const;
     };
 
     KernelVariant& variant_for(std::size_t n);
@@ -47,8 +48,8 @@ private:
     cl_device_id device_;
     Object<cl_context, clReleaseContext> context_;
     Object<cl_command_queue, clReleaseCommandQueue> queue_;
-    KernelVariant small_{4, 4, 1, 16, false, {}};
-    KernelVariant large_{8, 8, 1, 16, false, {}};
+    KernelVariant small_{4, 4, 4, 16, {}};
+    KernelVariant large_{8, 8, 4, 16, {}};
     Object<cl_mem, clReleaseMemObject> a_;
     Object<cl_mem, clReleaseMemObject> b_;
     Object<cl_mem, clReleaseMemObject> c_;
